@@ -1,0 +1,48 @@
+# Workshop only. Not part of file 15. Runs the drill and the proof from a side branch of a throwaway practice project.
+name: workshop
+on:
+  push:
+    branches: [workshop]
+permissions:
+  contents: read
+defaults:
+  run:
+    shell: bash
+jobs:
+  drill:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 20
+    steps:
+      - name: fetch
+        run: git clone -q --depth 1 -b workshop "https://github.com/$GITHUB_REPOSITORY" "$RUNNER_TEMP/ctl"
+      - name: drill
+        run: |
+          set -euo pipefail
+          C="$RUNNER_TEMP/ctl/control/checks"
+          source "$C/codex_client.sh"
+          mkdir -p "$RUNNER_TEMP/w"
+          codex_client_install "$RUNNER_TEMP/ctl/control/limits.json" "$RUNNER_TEMP/w/client"
+          /usr/bin/python3 -I "$C/drill.py" "$RUNNER_TEMP/ctl" "$RUNNER_TEMP/w/client/codex.tgz"
+  prove:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - name: fetch
+        run: git clone -q --depth 1 -b workshop "https://github.com/$GITHUB_REPOSITORY" "$RUNNER_TEMP/ctl"
+      - name: prove
+        run: |
+          set -euo pipefail
+          C="$RUNNER_TEMP/ctl/control"
+          mkdir -p "$RUNNER_TEMP/prove"
+          /usr/bin/python3 -I "$C/checks/controller.py" codex-prompt --control "$C" --work W-0001 --attempt 1 --nonce proof --feedback "{}" > "$RUNNER_TEMP/prove/prompt.txt"
+          bash "$C/checks/codex_build.sh" "$RUNNER_TEMP/ctl" "$RUNNER_TEMP/prove" prove
+      - name: what was sent
+        if: always()
+        run: find "$RUNNER_TEMP/prove" -name '*.json' -size -60k | sort | head -8 | while read -r f; do echo "== $f"; head -c 5000 "$f"; echo; done
+  deskcheck:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - run: |
+          git clone -q --depth 1 -b workshop "https://github.com/$GITHUB_REPOSITORY" x
+          /usr/bin/python3 -I x/aids/deskcheck.py | grep -v '^ok'
